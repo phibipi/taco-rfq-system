@@ -176,6 +176,7 @@ def _parse_sheet(bk: _Book, sheet):
         return None
 
     cols = {"price": {}, "labor": {}}
+    cur_unit = None
     for c in range(1, ws.max_column + 1):
         top = bk.txt(sheet, hr, c).lower()
         sub = bk.txt(sheet, hr + 1, c).lower()
@@ -193,10 +194,21 @@ def _parse_sheet(bk: _Book, sheet):
             cols["ppn"] = c
         elif "pph" in top:
             cols["pph"] = c
+        # Template Tahap 2: tiap unit punya 2 kolom (baris hr+2: "Target Price" | "Best Price").
+        # Label unit cuma ada di kolom pertama (sel merge), jadi dibawa ke kolom Best Price.
+        sub2 = bk.txt(sheet, hr + 2, c).lower()
         m = re.search(r"container\s*(\d+)\s*ft", sub)
         if m and "bongkar" not in sub:
-            cols["price"][f"Container {m.group(1)}ft"] = c
-        elif "bongkar" in sub and "buruh" in sub:
+            cur_unit = f"Container {m.group(1)}ft"
+            if "target" in sub2:
+                pass  # kolom Target Price = angka dari kita, bukan penawaran vendor
+            else:
+                cols["price"][cur_unit] = c
+        elif not sub and cur_unit and "best" in sub2:
+            cols["price"][cur_unit] = c  # Best Price = penawaran vendor di Tahap 2
+        elif sub:
+            cur_unit = None
+        if "bongkar" in sub and "buruh" in sub:
             m2 = re.search(r"(\d+)\s*ft", sub)
             if m2:
                 cols["labor"][int(m2.group(1))] = c
