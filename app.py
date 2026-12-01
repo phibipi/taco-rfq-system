@@ -26,6 +26,20 @@ import re
 from target_price import get_target_price, get_target_info
 from cost_saving import add_prev_rate, build_saving_df, write_saving_sheet, fmt_rp as cs_fmt_rp
 
+
+def _st_ver():
+    try:
+        return tuple(int(x) for x in st.__version__.split(".")[:2])
+    except Exception:
+        return (0, 0)
+
+
+def dl_button(**kw):
+    """download_button yang TIDAK memicu rerun saat diklik (Streamlit >= 1.43), supaya file tidak hilang sebelum terunduh."""
+    if _st_ver() >= (1, 43):
+        kw["on_click"] = "ignore"
+    return st.download_button(**kw)
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
 
@@ -2589,14 +2603,12 @@ def admin_dashboard():
                                 
                                 safe_val_name = str(sel_val).replace(" - ", "-").replace(" ", "_")
                                 
-                                st.download_button(
-                                    label="⬇️ Download Target Price (.xlsx)",
-                                    data=excel_tp,
-                                    file_name=f"Target_Price_{sel_load}_{safe_val_name}_{int(time.time())}.xlsx",
-                                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    type="primary",
-                                    use_container_width=True
-                                )
+                                st.session_state['tp_xlsx'] = {'data': excel_tp, 'name': f"Target_Price_{sel_load}_{safe_val_name}_{int(time.time())}.xlsx"}
+                        if st.session_state.get('tp_xlsx'):
+                            _zt = st.session_state['tp_xlsx']
+                            dl_button(label="⬇️ Download Target Price (.xlsx)", data=_zt['data'], file_name=_zt['name'],
+                                      mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                      type="primary", use_container_width=True, key="dl_tp_xlsx")
                     else:
                         st.warning("Data Master masih kosong.")
 
@@ -2737,6 +2749,7 @@ def admin_dashboard():
                             no_sk = st.text_input("Nomor Surat SK:", value="", placeholder="Contoh: 001/SK-PROC/TACO/III/2026", key="no_sk")
                             
                             if st.button("📄 Generate File SK (Otomatis Pisah Per Origin)", type="primary", key="btn_execute_sk_gen"):
+                                st.session_state.pop('sk_zip', None)
                                 import requests
                                 import zipfile
                                 import os
@@ -2892,20 +2905,18 @@ def admin_dashboard():
                                         if generated_files_count > 0:
                                             safe_val_sk = str(sk_val).replace(" - ", "-").replace(" ", "_")
                                             st.success(f"🎉 Sukses Membelah Data! Berhasil memproduksi {generated_files_count} berkas SK terpisah per origin area.")
-                                            st.download_button(
-                                                label="⬇️ Download Semua Berkas SK Per Origin (.ZIP)", 
-                                                data=zip_buffer.getvalue(), 
-                                                file_name=f"SK_{safe_pt_name}_{sk_load}_{safe_val_sk}.zip", 
-                                                mime="application/zip",
-                                                type="primary",
-                                                use_container_width=True
-                                            )
+                                            st.session_state['sk_zip'] = {'data': zip_buffer.getvalue(), 'name': f"SK_{safe_pt_name}_{sk_load}_{safe_val_sk}.zip", 'n': generated_files_count}
                                            
                                         else:
                                             st.warning("Tidak ada rute valid yang bisa di-generate.")
                                             
                                     except Exception as e_batch:
                                         st.error(f"Gagal memproses batch split SK: {str(e_batch)}")
+                            if st.session_state.get('sk_zip'):
+                                _z = st.session_state['sk_zip']
+                                st.success(f"🎉 {_z['n']} berkas SK siap diunduh.")
+                                dl_button(label="⬇️ Download Semua Berkas SK Per Origin (.ZIP)", data=_z['data'], file_name=_z['name'],
+                                          mime="application/zip", type="primary", use_container_width=True, key="dl_sk_zip")
                         else:
                             st.warning("Pilih minimal 1 origin area.")
                     else:
@@ -3003,6 +3014,7 @@ def admin_dashboard():
                         
                         # --- TOMBOL EKSEKUSI BULK GENERATE SPK (WITH AUTO-INCREMENT NUMBER) ---
                         if st.button("📄 Generate Semua File SPK Vendor", type="primary", key="btn_execute_spk_gen"):
+                            st.session_state.pop('spk_zip', None)
                             if not sel_origins:
                                 st.warning("Pilih minimal satu Origin rute dulu dong, gais!")
                             elif not sel_vendors:
@@ -3237,17 +3249,16 @@ def admin_dashboard():
                                             
                                             st.success(f"🎉 Selesai! Berhasil memproses {success_count} dokumen SPK!")
                                             
-                                            st.download_button(
-                                                label="📥 DOWNLOAD SEMUA FILE SPK (.ZIP)",
-                                                data=zip_buffer.getvalue(),
-                                                file_name=zip_filename,
-                                                mime="application/zip",
-                                                type="secondary",
-                                                use_container_width=True
-                                            )
+                                            st.session_state['spk_zip'] = {'data': zip_buffer.getvalue(), 'name': zip_filename, 'n': success_count}
   
                                     except Exception as e: 
                                         st.error(f"Gagal memproses runtutan file Word SPK: {e}")
+
+                        if st.session_state.get('spk_zip'):
+                            _zs = st.session_state['spk_zip']
+                            st.success(f"🎉 {_zs['n']} dokumen SPK siap diunduh.")
+                            dl_button(label="📥 DOWNLOAD SEMUA FILE SPK (.ZIP)", data=_zs['data'], file_name=_zs['name'],
+                                      mime="application/zip", type="secondary", use_container_width=True, key="dl_spk_zip")
                     else:
                         st.warning("Tidak ditemukan data penawaran harga kompetitor yang aktif untuk kriteria filter ini.")
                
