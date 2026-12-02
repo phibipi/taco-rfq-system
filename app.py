@@ -35,10 +35,29 @@ def _st_ver():
 
 
 def dl_button(**kw):
-    """download_button yang TIDAK memicu rerun saat diklik (Streamlit >= 1.43), supaya file tidak hilang sebelum terunduh."""
+    """
+    Tombol download + link cadangan.
+    1) download_button biasa (tanpa rerun saat klik, Streamlit >= 1.43)
+    2) link cadangan berbasis data-URI: file ikut tertanam di halaman, jadi tidak lewat endpoint
+       media Streamlit (endpoint itu yang error di log: 'Expected ASGI message http.response.start').
+    """
+    import base64, html
+    import streamlit.components.v1 as components
+    data = kw.get("data")
     if _st_ver() >= (1, 43):
         kw["on_click"] = "ignore"
-    return st.download_button(**kw)
+    st.download_button(**kw)
+    if isinstance(data, (bytes, bytearray)) and 0 < len(data) < 25 * 1024 * 1024:
+        b64 = base64.b64encode(bytes(data)).decode()
+        fname = html.escape(str(kw.get("file_name", "download")), quote=True)
+        mime = html.escape(str(kw.get("mime", "application/octet-stream")), quote=True)
+        components.html(
+            f'<a download="{fname}" href="data:{mime};base64,{b64}" '
+            f'style="font-family:sans-serif;font-size:13px;color:#2563EB;">'
+            f'⤵️ Kalau tombol di atas gagal, klik link ini untuk download</a>',
+            height=32,
+        )
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
@@ -691,6 +710,7 @@ def send_rejection_email(to_email, vendor_name, load_type, validity, group_name,
 # --- FUNGSI GENERATE WORD SK (UPDATED: 11 KOLOM DENGAN MULTIDROP & BURUH) ---
 def create_docx_sk(template_file, nomor_surat, validity, load_type, df_data):
     doc = DocxTemplate(template_file)
+    is_fcl = str(load_type).strip().upper() == 'FCL'
     
     # --- 1. SIAPKAN DATA ---
     unique_origins = sorted(df_data['origin'].unique())
@@ -750,7 +770,9 @@ def create_docx_sk(template_file, nomor_surat, validity, load_type, df_data):
         winning_vendors_data.append(df_sub)
         
         # Buat Tabel Baru (Melar Jadi 11 Kolom untuk memuat biaya tambahan)
-        headers = ['Asal', 'Tujuan', 'Unit', 'Rank', 'Vendor', 'Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh', 'Lead Time', 'TOP']
+        all_headers = ['Asal', 'Tujuan', 'Unit', 'Rank', 'Vendor', 'Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh', 'Lead Time', 'TOP']
+        # FCL: kolom Multidrop (Dalam & Luar) tidak dipakai
+        headers = [h for h in all_headers if not (is_fcl and h.startswith('Multidrop'))]
         table = sd.add_table(rows=1, cols=len(headers))
         table.style = 'Table Grid'
         table.autofit = False
@@ -793,34 +815,39 @@ def create_docx_sk(template_file, nomor_surat, validity, load_type, df_data):
                 top_num = top_raw.replace("hari", "").strip()
                 top_clean = clean_numeric(top_num)
                 top_fmt = f"{int(top_clean)} Hari" if top_clean > 0 else "14 Hari"
-            # data multidrop and buruh ke dalam matriks rute Word
-            data_map = [
-                str(row.get('kota_asal', '-')), 
-                str(row['kota_tujuan']), 
-                str(row['unit_type']),
-                str(row['Ranking']), 
-                str(row['vendor_name']), 
-                harga,
-                fmt_val_rp(row.get('inner_city_price', 0)),
-                fmt_val_rp(row.get('outer_city_price', 0)),
-                fmt_val_rp(row.get('labor_cost', 0)),
-                lt_fmt,
-                top_fmt
-            ]
-            
-            for idx, val in enumerate(data_map):
-                cell = row_cells[idx]; cell.text = val
+            # FCL: lead time di bawah 10 hari dinaikkan jadi 14 hari
+            if is_fcl:
+                _m = re.search(r"\d+", str(lt_fmt))
+                if (not _m) or int(_m.group()) < 10:
+                    lt_fmt = "14 Hari"
+
+            all_vals = {
+                'Asal': str(row.get('kota_asal', '-')),
+                'Tujuan': str(row['kota_tujuan']),
+                'Unit': str(row['unit_type']),
+                'Rank': str(row['Ranking']),
+                'Vendor': str(row['vendor_name']),
+                'Biaya/Unit': harga,
+                'Multidrop Dalam': fmt_val_rp(row.get('inner_city_price', 0)),
+                'Multidrop Luar': fmt_val_rp(row.get('outer_city_price', 0)),
+                'Biaya Buruh': fmt_val_rp(row.get('labor_cost', 0)),
+                'Lead Time': lt_fmt,
+                'TOP': top_fmt,
+            }
+
+            for idx, hname in enumerate(headers):
+                cell = row_cells[idx]; cell.text = all_vals[hname]
                 cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                
-                # Pengaturan posisi teks angka di kanan, text biasa di kiri, rank di tengah
-                if idx in [5, 6, 7, 8]: align = WD_ALIGN_PARAGRAPH.RIGHT
-                elif idx in [3, 9, 10]: align = WD_ALIGN_PARAGRAPH.CENTER
+                if hname in ('Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh'): align = WD_ALIGN_PARAGRAPH.RIGHT
+                elif hname in ('Rank', 'Lead Time', 'TOP'): align = WD_ALIGN_PARAGRAPH.CENTER
                 else: align = WD_ALIGN_PARAGRAPH.LEFT
-                
                 format_paragraph(cell.paragraphs[0], size=6, bold=False, align=align)
-        
+
         # Set Lebar Kolom 11 Kolom secara presisi (Total margin kertas muat rapi)
-        col_widths = [Cm(1.49), Cm(2.0), Cm(2.0), Cm(1.0), Cm(2.75), Cm(1.75), Cm(1.56), Cm(1.7), Cm(1.75), Cm(1.0), Cm(1.0)]
+        if is_fcl:  # 9 kolom (tanpa Multidrop), total tetap 18 cm
+            col_widths = [Cm(1.8), Cm(2.4), Cm(2.4), Cm(1.0), Cm(3.2), Cm(2.0), Cm(2.0), Cm(1.6), Cm(1.6)]
+        else:
+            col_widths = [Cm(1.49), Cm(2.0), Cm(2.0), Cm(1.0), Cm(2.75), Cm(1.75), Cm(1.56), Cm(1.7), Cm(1.75), Cm(1.0), Cm(1.0)]
         set_col_widths(table, col_widths) 
         sd.add_paragraph("") 
 
