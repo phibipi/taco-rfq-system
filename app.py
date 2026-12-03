@@ -1236,6 +1236,13 @@ def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name
     validity_clean = pretty_validity(validity)
     if validity_clean.replace(" ", "") == "Agustus-Oktober2026":
         validity_clean = "1 September - 30 November 2026"
+    # TOP (hari pembayaran) sesuai yang diisi vendor di profil; kosong -> 14
+    top_hari = 14
+    if 'top' in df_data.columns:
+        for _v in df_data['top'].tolist():
+            _m = re.search(r"\d+", str(_v))
+            if _m and int(_m.group()) > 0:
+                top_hari = int(_m.group()); break
     context = {
         'no_spk': nomor_surat,
         'validity': validity_clean,
@@ -1246,6 +1253,7 @@ def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name
         'direktur': direktur,
         'jabatan': jabatan,
         'password_vendor': password_last5,
+        'top_hari': top_hari,
         'alamat_gudang': alamat_combined,
         'tabel_harga_vendor': sd
     }
