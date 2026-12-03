@@ -1095,6 +1095,7 @@ def generate_bulk_spk(template_file, nomor_surat, validity, load_type, df_filter
 # ==============================================================================
 def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name, contact_person, direktur, jabatan, password_last5, origin_combined, alamat_combined, df_data):
     doc = DocxTemplate(template_file)
+    is_fcl = str(load_type).strip().upper() == 'FCL'
     
     # --- HELPER 1: SET LEBAR KOLOM ---
     def set_col_widths(table, widths):
@@ -1153,10 +1154,10 @@ def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name
         df_sub = df_data[df_data['origin'] == org].copy()
         
         # 🎯 HEADERS PAS 9 KOLOM (RANKING REZIMNYA SUDAH TUMBANG/DIHAPUS)
-        headers = ['Asal', 'Tujuan', 'Unit', 'Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh', 'Lead Time', 'TOP']
-        # Sori gais, kolom 'TOP' itu indeks terakhir. Yuk mari di-draw:
-        headers = ['Asal', 'Tujuan', 'Unit', 'Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh', 'Lead Time', 'TOP']
-        
+        all_headers = ['Asal', 'Tujuan', 'Unit', 'Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh', 'Lead Time', 'TOP']
+        # FCL: kolom Multidrop (Dalam & Luar) tidak dipakai
+        headers = [h for h in all_headers if not (is_fcl and h.startswith('Multidrop'))]
+
         table = sd.add_table(rows=1, cols=len(headers))
         table.style = 'Table Grid'
         table.alignment = WD_TABLE_ALIGNMENT.CENTER 
@@ -1194,45 +1195,37 @@ def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name
                 top_num = top_raw.replace("hari", "").strip()
                 top_clean = clean_numeric(top_num)
                 top_fmt = f"{int(top_clean)} Hari" if top_clean > 0 else "14 Hari"
-            # 🎯 DATA MAP 9 KOLOM (TANPA RANKING)
-            data_map = [
-                str(row.get('kota_asal', '-')), 
-                str(row['kota_tujuan']), 
-                str(row['unit_type']),
-                
-                harga,
-                fmt_val_rp(row.get('inner_city_price', 0)),
-                fmt_val_rp(row.get('outer_city_price', 0)),
-                fmt_val_rp(row.get('labor_cost', 0)),
-                lt_fmt,
-                top_fmt
-            ]
-            
-            for idx, val in enumerate(data_map):
-                cell = row_cells[idx]; cell.text = val
+            # FCL: lead time di bawah 10 hari dinaikkan jadi 14 hari
+            if is_fcl:
+                _m = re.search(r"\d+", str(lt_fmt))
+                if (not _m) or int(_m.group()) < 10:
+                    lt_fmt = "14 Hari"
+
+            all_vals = {
+                'Asal': str(row.get('kota_asal', '-')),
+                'Tujuan': str(row['kota_tujuan']),
+                'Unit': str(row['unit_type']),
+                'Biaya/Unit': harga,
+                'Multidrop Dalam': fmt_val_rp(row.get('inner_city_price', 0)),
+                'Multidrop Luar': fmt_val_rp(row.get('outer_city_price', 0)),
+                'Biaya Buruh': fmt_val_rp(row.get('labor_cost', 0)),
+                'Lead Time': lt_fmt,
+                'TOP': top_fmt,
+            }
+
+            for idx, hname in enumerate(headers):
+                cell = row_cells[idx]; cell.text = all_vals[hname]
                 cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                
-                # 🎯 PENYESUAIAN ALIGNMENT BARU KARENA RANK HILANG
-                if idx in [3, 4, 5, 6]: align = WD_ALIGN_PARAGRAPH.RIGHT  # Komponen Harga
-                elif idx in [7, 8]: align = WD_ALIGN_PARAGRAPH.CENTER     # Lead Time & TOP
-                else: align = WD_ALIGN_PARAGRAPH.LEFT                     # Teks Rute & Vendor
-                
-                # 🎯 SAKLEK FONT TABEL ISI 6 PT
+                if hname in ('Biaya/Unit', 'Multidrop Dalam', 'Multidrop Luar', 'Biaya Buruh'): align = WD_ALIGN_PARAGRAPH.RIGHT
+                elif hname in ('Lead Time', 'TOP'): align = WD_ALIGN_PARAGRAPH.CENTER
+                else: align = WD_ALIGN_PARAGRAPH.LEFT
                 format_paragraph(cell.paragraphs[0], size=6, bold=False, align=align)
-        
+
         # 🎯 SAKLEK LEBAR 10 KOLOM BARU SESUAI SELERA REQ LO (TOTAL PAS 18.00 CM)
-        col_widths = [
-            Cm(1.49),  # Asal
-            Cm(2.0),   # Tujuan
-            Cm(2.0),   # Unit
-            
-            Cm(1.75),  # Biaya/Unit
-            Cm(1.56),  # MD Dalam
-            Cm(1.7),   # MD Luar
-            Cm(1.75),  # Biaya Buruh
-            Cm(1.0),   # Lead Time
-            Cm(1.0)   # TOP
-        ]
+        if is_fcl:  # 7 kolom (tanpa Multidrop), total lebar sama dengan versi non-FCL (14.25 cm)
+            col_widths = [Cm(1.85), Cm(2.6), Cm(2.6), Cm(2.2), Cm(2.2), Cm(1.4), Cm(1.4)]
+        else:
+            col_widths = [Cm(1.49), Cm(2.0), Cm(2.0), Cm(1.75), Cm(1.56), Cm(1.7), Cm(1.75), Cm(1.0), Cm(1.0)]
         set_col_widths(table, col_widths) 
         sd.add_paragraph("") 
 
