@@ -830,7 +830,7 @@ def create_docx_sk(template_file, nomor_surat, validity, load_type, df_data):
                 'Biaya/Unit': harga,
                 'Multidrop Dalam': fmt_val_rp(row.get('inner_city_price', 0)),
                 'Multidrop Luar': fmt_val_rp(row.get('outer_city_price', 0)),
-                'Biaya Buruh': fmt_val_rp(row.get('labor_cost', 0)),
+                'Biaya Buruh': (fmt_val_rp(row.get('labor_cost', 0)) if fmt_val_rp(row.get('labor_cost', 0)) != '-' else '***'),
                 'Lead Time': lt_fmt,
                 'TOP': top_fmt,
             }
@@ -1208,7 +1208,7 @@ def create_docx_spk(template_file, nomor_surat, validity, load_type, vendor_name
                 'Biaya/Unit': harga,
                 'Multidrop Dalam': fmt_val_rp(row.get('inner_city_price', 0)),
                 'Multidrop Luar': fmt_val_rp(row.get('outer_city_price', 0)),
-                'Biaya Buruh': fmt_val_rp(row.get('labor_cost', 0)),
+                'Biaya Buruh': (fmt_val_rp(row.get('labor_cost', 0)) if fmt_val_rp(row.get('labor_cost', 0)) != '-' else '***'),
                 'Lead Time': lt_fmt,
                 'TOP': top_fmt,
             }
