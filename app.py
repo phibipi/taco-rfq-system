@@ -1273,7 +1273,7 @@ def try_restore_session(df_users):
             return None
         for _, user in df_users.iterrows():
             expected = generate_session_token(user['email'], user['password'])
-            if expected == token_in_url and str(user.get('role', '')).lower() != 'vendor':
+            if expected == token_in_url:
                 return user.to_dict()
     except:
         pass
@@ -1327,9 +1327,6 @@ def main():
                             u = df[(df['email']==email) & (df['password']==pw)]
                             if not u.empty:
                                 user_dict = u.iloc[0].to_dict()
-                                if str(user_dict.get('role', '')).lower() == 'vendor':
-                                    st.error("Portal vendor sudah ditutup. Silakan hubungi Procurement TACO.")
-                                    st.stop()
                                 st.session_state['user_info'] = user_dict
                                 token = generate_session_token(email, pw)
                                 st.query_params["session"] = token
@@ -1360,7 +1357,7 @@ def main():
         if role == 'admin':
             admin_dashboard()
         elif role == 'vendor':
-            st.warning("Portal vendor sudah ditutup.")
+            vendor_dashboard(user['email'])
         else:
             user_dashboard()
 
