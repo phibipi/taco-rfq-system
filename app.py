@@ -3066,7 +3066,12 @@ def admin_dashboard():
                                 except ValueError:
                                     is_numeric_prefix_spk = False
                                 
-                                tpl_name_spk = "template_spk_tangkas.docx" if sel_pt_entitas == "PT Tangkas Cipta Optimal" else "template_spk_tac.docx"
+                                is_tangkas_spk = (sel_pt_entitas == "PT Tangkas Cipta Optimal")
+                                if str(spk_load).strip().upper() == "FCL":
+                                    tpl_name_spk = "template_spk_fcl_tangkas.docx" if is_tangkas_spk else "template_spk_fcl_tac.docx"
+                                else:
+                                    # FTL & FTL Plafon tetap pakai template lama
+                                    tpl_name_spk = "template_spk_tangkas.docx" if is_tangkas_spk else "template_spk_tac.docx"
                                 tpl_bytes_spk = load_template(tpl_name_spk)
                                 if tpl_bytes_spk is None:
                                     st.stop()
